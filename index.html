@@ -229,7 +229,7 @@
           <div onclick="switchTab('promo')" class="mt-2.5 bg-white/10 hover:bg-white/15 active:scale-99 cursor-pointer rounded-xl px-3 py-2 flex items-center justify-between text-[11px]">
             <span class="text-amber-200 font-medium flex items-center gap-1.5">
               <i data-lucide="gift" class="w-3.5 h-3.5 text-amber-300"></i>
-              <span>Tặng 0đ Kiot: <b id="kpi-freeBanner" class="text-white">0</b> két/thùng</span>
+              <span>Tặng 0đ: Kiot <b id="kpi-freeBanner" class="text-white">0</b> • DMS <b id="kpi-freeBannerDms" class="text-white">0</b> két/thùng</span>
             </span>
             <span class="text-emerald-200 font-medium flex items-center gap-1">
               <span>Voucher DMS: <b id="kpi-voucherBanner" class="text-white">0</b> suất</span>
@@ -315,7 +315,8 @@
             <thead>
               <tr class="bg-slate-800 text-white font-bold text-[10px] sm:text-xs uppercase">
                 <th class="py-2.5 px-2.5 text-left">Outlet DMS / Sale</th>
-                <th class="py-2.5 px-2 text-right w-20 sm:w-28 bg-emerald-900">Đã Key<br>(Kỳ chọn)</th>
+                <th class="py-2.5 px-1.5 text-right w-14 sm:w-20">Đã Key<br>DMS</th>
+                <th class="py-2.5 px-2 text-right w-14 sm:w-20 bg-amber-900/70">Tặng<br>0đ</th>
               </tr>
             </thead>
             <tbody id="dmsCustomersTableBody" class="divide-y divide-slate-200"></tbody>
@@ -384,12 +385,15 @@
 
       <!-- ==================== TAB 5: 0Đ & KM ==================== -->
       <div id="view-promo" class="hidden space-y-3">
-        <div class="grid grid-cols-2 bg-slate-200/80 p-1 rounded-xl">
+        <div class="grid grid-cols-3 bg-slate-200/80 p-1 rounded-xl">
           <button id="subPromoBtn-kv" onclick="switchPromoSub('kv')" class="py-2 text-xs font-bold rounded-lg bg-white text-amber-800 shadow-xs">
-            Hàng 0đ Kiot (<span id="badge-kvFreeTotal">0</span>)
+            0đ Kiot (<span id="badge-kvFreeTotal">0</span>)
+          </button>
+          <button id="subPromoBtn-dmsFree" onclick="switchPromoSub('dmsFree')" class="py-2 text-xs font-semibold rounded-lg text-slate-600">
+            0đ DMS (<span id="badge-dmsFreeTotal">0</span>)
           </button>
           <button id="subPromoBtn-dms" onclick="switchPromoSub('dms')" class="py-2 text-xs font-semibold rounded-lg text-slate-600">
-            Voucher DMS (<span id="badge-dmsVoucherTotal">0</span>)
+            Voucher (<span id="badge-dmsVoucherTotal">0</span>)
           </button>
         </div>
 
@@ -404,6 +408,20 @@
             </thead>
             <tbody id="kvFreeTableBody" class="divide-y divide-slate-200"></tbody>
             <tfoot id="kvFreeTableFoot" class="bg-slate-900 text-white font-extrabold text-xs"></tfoot>
+          </table>
+        </div>
+
+        <div id="promoSub-dmsFree" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <table class="w-full text-[11px] sm:text-xs border-collapse">
+            <thead>
+              <tr class="bg-amber-900 text-white font-bold text-[10px] sm:text-xs uppercase">
+                <th class="py-2.5 px-2.5 text-left">Sản phẩm 0đ DMS (chạm xem quán nhận)</th>
+                <th class="py-2.5 px-2 text-right w-14 sm:w-20">Số quán</th>
+                <th class="py-2.5 px-2 text-right w-12 sm:w-16">SL</th>
+              </tr>
+            </thead>
+            <tbody id="dmsFreeTableBody" class="divide-y divide-slate-200"></tbody>
+            <tfoot id="dmsFreeTableFoot" class="bg-slate-900 text-white font-extrabold text-xs"></tfoot>
           </table>
         </div>
 
