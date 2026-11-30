@@ -958,10 +958,11 @@ function renderDmsCustomersTab() {
   const repMap = new Map(state.salesReps.map(r => [r.id, r.full_name]));
 
   const agg = new Map();
-  state.dmsLinesSelected.filter(l => l.order_type === 'Order' && (listTier === 'ALL' || (!l.is_posm_voucher && getLineTier('DMS', l) === listTier)) && (prodFilter === 'ALL' || (!l.is_posm_voucher && getLineGroup('DMS', l) === prodFilter))).forEach(line => {
-    if (!agg.has(line.dms_outlet_code)) agg.set(line.dms_outlet_code, { beerQty: 0, lines: [] });
+  state.dmsLinesSelected.filter(l => (l.order_type === 'Order' || l.order_type === 'Return' || l.order_type === 'Free') && (listTier === 'ALL' || (!l.is_posm_voucher && getLineTier('DMS', l) === listTier)) && (prodFilter === 'ALL' || (!l.is_posm_voucher && getLineGroup('DMS', l) === prodFilter))).forEach(line => {
+    if (!agg.has(line.dms_outlet_code)) agg.set(line.dms_outlet_code, { beerQty: 0, freeQty: 0, lines: [] });
     const entry = agg.get(line.dms_outlet_code);
-    if (!line.is_posm_voucher) entry.beerQty += Number(line.quantity);
+    if (dmsCounted(line)) entry.beerQty += Number(line.quantity);
+    else if (isDmsFree(line)) entry.freeQty += Number(line.quantity);
     entry.lines.push(line);
   });
 
@@ -990,9 +991,10 @@ function renderDmsCustomersTab() {
     data.lines.forEach(h => {
       const m = h.order_month.slice(0, 7);
       if (!byMonth[m]) byMonth[m] = [];
-      const existing = byMonth[m].find(x => x.name === h.raw_product_name && x.isVoucher === h.is_posm_voucher);
+      const hFree = isDmsFree(h);
+      const existing = byMonth[m].find(x => x.name === h.raw_product_name && x.isVoucher === h.is_posm_voucher && !!x.isFree === hFree);
       if (existing) existing.qty += Number(h.quantity);
-      else byMonth[m].push({ name: h.raw_product_name, isVoucher: h.is_posm_voucher, qty: Number(h.quantity) });
+      else byMonth[m].push({ name: h.raw_product_name, isVoucher: h.is_posm_voucher, isFree: hFree, qty: Number(h.quantity) });
     });
 
     const detId = `dms-row-${code}`;
@@ -1001,6 +1003,7 @@ function renderDmsCustomersTab() {
         <td class="py-2.5 px-2.5">
           <div class="font-bold text-slate-900 leading-snug line-clamp-2">${esc(o.dms_outlet_name)}</div>
           <div class="text-[10px] text-slate-400 mt-0.5">${code} • <span class="text-slate-600 font-medium">${esc(repName)}</span></div>
+          ${data.freeQty ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded mt-0.5">🎁 KM 0đ: ${fmtNum(data.freeQty)}</span>` : ''}
         </td>
         <td class="py-2.5 px-2 text-right font-extrabold text-emerald-700 tabular-nums bg-emerald-50/50">${fmtNum(data.beerQty)}</td>
       </tr>
@@ -1008,16 +1011,21 @@ function renderDmsCustomersTab() {
         <td colspan="2" class="p-3 border-t border-dashed border-slate-200 space-y-2">
           ${Object.entries(byMonth).sort().reverse().map(([m, items]) => `
             <div class="bg-white p-2 rounded-xl border border-slate-200 text-[11px] space-y-1">
-              <div class="font-bold text-emerald-800 border-b pb-1 flex justify-between gap-2"><span>Tháng ${m}</span><span class="tabular-nums">Tổng: ${fmtNum(items.filter(i => !i.isVoucher).reduce((a, i) => a + i.qty, 0))}${items.some(i => i.isVoucher) ? ` • 🎟️ ${fmtNum(items.filter(i => i.isVoucher).reduce((a, i) => a + i.qty, 0))} suất` : ''}</span></div>
+              <div class="font-bold text-emerald-800 border-b pb-1 flex justify-between gap-2"><span>Tháng ${m}</span><span class="tabular-nums">Tổng: ${fmtNum(items.filter(i => !i.isVoucher && !i.isFree).reduce((a, i) => a + i.qty, 0))}${items.some(i => i.isVoucher) ? ` • 🎟️ ${fmtNum(items.filter(i => i.isVoucher).reduce((a, i) => a + i.qty, 0))} suất` : ''}</span></div>
               ${items.map(it => it.isVoucher ? `
                 <div class="flex justify-between items-center gap-2 py-1 px-2 rounded-lg bg-purple-50 border border-purple-200 text-purple-900">
                   <span class="font-semibold">🎟️ ${esc(it.name)} <span class="text-[10px] bg-purple-200/80 px-1.5 py-0.2 rounded font-bold">VOUCHER</span></span>
                   <span class="font-extrabold text-purple-800 shrink-0 tabular-nums">${fmtNum(it.qty)} suất</span>
                 </div>
+              ` : it.isFree ? `
+                <div class="flex justify-between gap-2 py-0.5 px-1 rounded bg-amber-50 text-amber-900">
+                  <span>🎁 ${esc(it.name)} <span class="text-[10px] bg-amber-200 px-1.5 rounded font-bold">KM 0đ (không tính)</span></span>
+                  <span class="font-bold shrink-0 tabular-nums">${fmtNum(it.qty)}</span>
+                </div>
               ` : `
                 <div class="flex justify-between gap-2 py-0.5 px-1">
-                  <span class="text-slate-700">${esc(it.name)}</span>
-                  <span class="font-bold text-slate-900 shrink-0 tabular-nums">${fmtNum(it.qty)}</span>
+                  <span class="${it.qty < 0 ? 'text-rose-600' : 'text-slate-700'}">${esc(it.name)}${it.qty < 0 ? ' (trả/rút)' : ''}</span>
+                  <span class="font-bold ${it.qty < 0 ? 'text-rose-600' : 'text-slate-900'} shrink-0 tabular-nums">${fmtNum(it.qty)}</span>
                 </div>
               `).join('')}
             </div>
@@ -1074,13 +1082,7 @@ function renderCustomerMatchTab() {
 }
 
 async function confirmCustomerLink(kvCode, dmsCode, score, method, ignoreLinkId) {
-  // 1 outlet DMS chỉ được ghép với 1 quán Kiot (tránh tính trùng số key DMS)
-  const clash = state.customerLinks.find(l => l.dms_outlet_code === dmsCode && l.kv_customer_code !== kvCode && l.id !== ignoreLinkId);
-  if (clash) {
-    const other = state.kvCustomers.find(c => c.kv_customer_code === clash.kv_customer_code);
-    alert(`Outlet DMS này đã được ghép với quán Kiot "${other ? other.kv_customer_name : clash.kv_customer_code}". Hãy hủy ghép quán đó trước.`);
-    return false;
-  }
+  // Nhiều mã Kiot (nhiều tên KH) được phép ghép chung 1 outlet DMS; mỗi mã Kiot chỉ ghép 1 outlet.
   const { error } = await supabaseClient.from('customer_links').upsert({
     kv_customer_code: kvCode, dms_outlet_code: dmsCode, match_score: score, match_method: method
   }, { onConflict: 'kv_customer_code' });
@@ -1129,7 +1131,6 @@ function openManualLinkModal(editLink = null, preKv = null, preDms = null) {
 
     const repFilter = curKv?.sales_rep_id || selectedRep;
     const availDms = state.dmsOutlets.filter(o =>
-      (o.dms_outlet_code === editLink.dms_outlet_code || !linkedDms.has(o.dms_outlet_code)) &&
       (repFilter === 'ALL' || o.sales_rep_id === repFilter)
     );
     dmsSel.innerHTML = availDms.map(o => `<option value="${o.dms_outlet_code}" ${o.dms_outlet_code === editLink.dms_outlet_code ? 'selected' : ''}>[${esc(o.dms_outlet_code)}] ${esc(o.dms_outlet_name)}</option>`).join('');
@@ -1140,7 +1141,7 @@ function openManualLinkModal(editLink = null, preKv = null, preDms = null) {
     if (preKv) { const c = state.kvCustomers.find(x => x.kv_customer_code === preKv); if (c?.sales_rep_id) selectedRep = c.sales_rep_id; }
     else if (preDms) { const o = state.dmsOutlets.find(x => x.dms_outlet_code === preDms); if (o?.sales_rep_id) selectedRep = o.sales_rep_id; }
     const availKv = state.kvCustomers.filter(c => !linkedKv.has(c.kv_customer_code) && (selectedRep === 'ALL' || c.sales_rep_id === selectedRep));
-    const availDms = state.dmsOutlets.filter(o => !linkedDms.has(o.dms_outlet_code) && (selectedRep === 'ALL' || o.sales_rep_id === selectedRep));
+    const availDms = state.dmsOutlets.filter(o => (selectedRep === 'ALL' || o.sales_rep_id === selectedRep));
 
     kvSel.innerHTML = availKv.map(c => `<option value="${c.kv_customer_code}">[${esc(c.kv_customer_code)}] ${esc(c.kv_customer_name)}</option>`).join('');
     dmsSel.innerHTML = availDms.map(o => `<option value="${o.dms_outlet_code}">[${esc(o.dms_outlet_code)}] ${esc(o.dms_outlet_name)}</option>`).join('');
@@ -1188,7 +1189,7 @@ function renderCustList() {
     kvQty.set(x.kv_customer_code, (kvQty.get(x.kv_customer_code) || 0) + Number(x.quantity));
   });
   state.dmsLinesSelected.forEach(x => {
-    if (x.order_type !== 'Order' || x.is_posm_voucher) return;
+    if (!dmsCounted(x)) return;
     if (matchTierFilter !== 'ALL' && getLineTier('DMS', x) !== matchTierFilter) return;
     if (prodOn && getLineGroup('DMS', x) !== prodFilter) return;
     dmsQty.set(x.dms_outlet_code, (dmsQty.get(x.dms_outlet_code) || 0) + Number(x.quantity));
@@ -1315,17 +1316,23 @@ function renderLinkedCustomersComparison() {
     kvByCust.get(x.kv_customer_code).push(x);
   });
   state.dmsLinesSelected.forEach(x => {
-    if (x.order_type !== 'Order' || x.is_posm_voucher) return;
+    if (!dmsCounted(x)) return;
     if (!dmsByOutlet.has(x.dms_outlet_code)) dmsByOutlet.set(x.dms_outlet_code, []);
     dmsByOutlet.get(x.dms_outlet_code).push(x);
   });
 
-  const rows = filteredLinks.map(l => {
-    const kv = kvMap.get(l.kv_customer_code) || { kv_customer_name: l.kv_customer_code };
+  // Gom các mã Kiot cùng ghép 1 outlet DMS thành 1 dòng (cộng số Kiot, DMS chỉ tính 1 lần)
+  const groupMap = new Map();
+  filteredLinks.forEach(l => { if (!groupMap.has(l.dms_outlet_code)) groupMap.set(l.dms_outlet_code, []); groupMap.get(l.dms_outlet_code).push(l); });
+  const rows = Array.from(groupMap.values()).map(links => {
+    const l = links[0];
+    const kvCodes = links.map(x => x.kv_customer_code);
+    const kv0 = kvMap.get(l.kv_customer_code) || { kv_customer_name: l.kv_customer_code };
+    const kv = { kv_customer_name: kv0.kv_customer_name + (links.length > 1 ? ` (+${links.length - 1} tên KH khác)` : '') };
     const dms = dmsMap.get(l.dms_outlet_code) || { dms_outlet_name: l.dms_outlet_code };
 
     const skuMatrix = {};
-    (kvByCust.get(l.kv_customer_code) || []).forEach(x => {
+    kvCodes.flatMap(c => kvByCust.get(c) || []).forEach(x => {
       const info = skuInfoMap.get(`KIOTVIET_${x.raw_product_code}`) || { group_name: x.raw_product_name, tier: x.raw_product_name.toLowerCase().includes('huda') ? 'Mainstream' : 'Premium' };
       if (matchTierFilter !== 'ALL' && info.tier !== matchTierFilter) return;
       if (prodOn && info.group_name !== prodFilter) return;
@@ -1342,7 +1349,7 @@ function renderLinkedCustomersComparison() {
     });
 
     const selM = new Set(selectedMonths);
-    state.transfers.filter(t => t.status === 'APPROVED' && t.kv_customer_code === l.kv_customer_code && selM.has(String(t.month_date).slice(0, 10))).forEach(t => {
+    state.transfers.filter(t => t.status === 'APPROVED' && kvCodes.includes(t.kv_customer_code) && selM.has(String(t.month_date).slice(0, 10))).forEach(t => {
       const g = state.productGroups.find(x => x.id === t.product_group_id);
       if (!g) return;
       const tier = g.tier || (g.brand.toLowerCase().includes('huda') ? 'Mainstream' : 'Premium');
@@ -1366,7 +1373,16 @@ function renderLinkedCustomersComparison() {
     totBal += bal;
 
     const detId = `link-row-${l.id}`;
-    const safeLinkJson = JSON.stringify({ id: l.id, kv_customer_code: l.kv_customer_code, dms_outlet_code: l.dms_outlet_code }).replace(/"/g, '&quot;');
+    const linkBtns = links.map(x => {
+      const nm = (kvMap.get(x.kv_customer_code) || {}).kv_customer_name || x.kv_customer_code;
+      const sj = JSON.stringify({ id: x.id, kv_customer_code: x.kv_customer_code, dms_outlet_code: x.dms_outlet_code }).replace(/"/g, '&quot;');
+      return `<div class="flex items-center justify-between gap-2 w-full">
+        <span class="text-slate-600 font-medium truncate">${esc(nm)} <span class="text-slate-400">(${esc(x.kv_customer_code)})</span></span>
+        <span class="flex items-center gap-1.5 shrink-0">
+          <button onclick="event.stopPropagation(); openManualLinkModal(${sj})" class="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-1 rounded-lg font-bold">Đổi</button>
+          <button onclick="event.stopPropagation(); unlinkCustomer('${x.id}')" class="bg-rose-50 text-rose-600 border border-rose-200 px-2 py-1 rounded-lg font-bold">Hủy</button>
+        </span></div>`;
+    }).join('');
 
     return { bal, html: `
       <tr onclick="toggleAccordion('${detId}')" class="hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition">
@@ -1381,16 +1397,9 @@ function renderLinkedCustomersComparison() {
       </tr>
       <tr id="${detId}" class="hidden bg-slate-50">
         <td colspan="4" class="p-3 border-t border-dashed border-slate-200 space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+          <div class="flex flex-col gap-1.5 text-[10px]">
             <span class="font-bold text-slate-500 uppercase">Chi tiết SKU kỳ chọn (${matchTierFilter === 'ALL' ? 'Tất cả' : matchTierFilter}):</span>
-            <div class="flex items-center gap-2">
-              <button onclick="event.stopPropagation(); openManualLinkModal(${safeLinkJson})" class="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-1 rounded-lg font-bold flex items-center gap-1">
-                <i data-lucide="refresh-cw" class="w-3 h-3"></i> Đổi quán ghép
-              </button>
-              <button onclick="event.stopPropagation(); unlinkCustomer('${l.id}')" class="bg-rose-50 text-rose-600 border border-rose-200 px-2 py-1 rounded-lg font-bold flex items-center gap-1">
-                <i data-lucide="unlink" class="w-3 h-3"></i> Hủy ghép
-              </button>
-            </div>
+            <div class="w-full space-y-1">${linkBtns}</div>
           </div>
           <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <table class="w-full text-[11px] border-collapse">
@@ -1442,7 +1451,7 @@ function renderLinkedCustomersComparison() {
     unKv += Number(x.quantity);
   });
   state.dmsLinesSelected.forEach(x => {
-    if (x.order_type !== 'Order' || x.is_posm_voucher || linkedDmsSet.has(x.dms_outlet_code)) return;
+    if (!dmsCounted(x) || linkedDmsSet.has(x.dms_outlet_code)) return;
     if (matchTierFilter !== 'ALL' && getLineTier('DMS', x) !== matchTierFilter) return;
     if (prodOn && grpOf('DMS', x).group_name !== prodFilter) return;
     unDms += Number(x.quantity);
@@ -1818,7 +1827,10 @@ async function importDmsExcel(file) {
     const rawCode = String(r['ProductCode'] || '').trim();
     const rawProdName = String(r['Product'] || '').trim();
     const orderCode = String(r['OrderCode'] || '').trim();
-    const orderType = String(r['OrderType'] || 'Order').trim();
+    let orderType = String(r['OrderType'] || 'Order').trim();
+    // Đơn trả/rút (số âm) đổi thành 'Order' để trừ vào số bán; hàng KM 0đ đánh dấu 'Free' để không tính vào điểm bán
+    if (orderType === 'Return') orderType = 'Order';
+    else if (orderType === 'Order' && rawBrand !== 'POSM' && Number(r['Price'] || 0) === 0 && Number(r['Quantity'] || 0) > 0) orderType = 'Free';
 
     const keepRepDms = repId || outletsMap.get(outletCode)?.sales_rep_id || dmsExistRep.get(outletCode) || null;
     if (!repId) { const nm = String(r['CVTCSR'] || '(trống)'); noRepDms.set(nm, (noRepDms.get(nm) || 0) + 1); }
@@ -1894,6 +1906,19 @@ async function importDmsExcel(file) {
   logUpload(`Đã lưu xong DMS!`);
 }
 
+// ===== DMS: HÀNG KHUYẾN MÃI 0Đ & ĐƠN TRẢ =====
+// Hàng KM/tặng bên DMS = dòng Order, giá 0đ, không phải voucher POSM (vd: mua 10 tặng 1, Load in TONT...)
+function isDmsFree(l) {
+  if (l.is_posm_voucher) return false;
+  return l.order_type === 'Free' || (l.order_type === 'Order' && Number(l.price || 0) === 0 && Number(l.quantity) > 0);
+}
+// Dòng DMS được tính vào điểm bán: đơn bán có giá (Order) + dòng Return (số âm, trừ phần admin đã rút)
+function dmsCounted(l) {
+  if (l.is_posm_voucher) return false;
+  if (l.order_type === 'Return') return true;
+  return l.order_type === 'Order' && !isDmsFree(l);
+}
+
 let listTier = 'ALL';
 function getLineTier(src, line) {
   if (!state._tierMap) {
@@ -1922,7 +1947,7 @@ function getProdOptions(tier) {
   if (!state._prodOpts || state._prodOpts.kv !== state.kvLinesSelected || state._prodOpts.dms !== state.dmsLinesSelected) {
     const m = new Map();
     state.kvLinesSelected.forEach(x => { if (!x.is_free_gift) m.set(getLineGroup('KIOTVIET', x), getLineTier('KIOTVIET', x)); });
-    state.dmsLinesSelected.forEach(x => { if (x.order_type === 'Order' && !x.is_posm_voucher) m.set(getLineGroup('DMS', x), getLineTier('DMS', x)); });
+    state.dmsLinesSelected.forEach(x => { if (dmsCounted(x)) m.set(getLineGroup('DMS', x), getLineTier('DMS', x)); });
     state._prodOpts = { kv: state.kvLinesSelected, dms: state.dmsLinesSelected, map: m };
   }
   const out = [...state._prodOpts.map.entries()].filter(([, t]) => !tier || tier === 'ALL' || t === tier).map(([n, t]) => [n, t]);
