@@ -630,7 +630,7 @@ function togglePromoInline() {
   const sw = document.getElementById('btnTogglePromoInline');
   if (sw) sw.setAttribute('aria-checked', showPromoInline ? 'true' : 'false');
   const track = document.getElementById('promoSwitchTrack'), knob = document.getElementById('promoSwitchKnob');
-  if (track) track.className = 'relative inline-block w-9 h-5 rounded-full transition-colors ' + (showPromoInline ? 'bg-amber-400' : 'bg-white/25');
+  if (track) track.className = 'relative inline-block w-9 h-5 rounded-full transition-colors ' + (showPromoInline ? 'bg-amber-500' : 'bg-slate-300');
   if (knob) knob.className = 'absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ' + (showPromoInline ? 'translate-x-4' : '');
   renderReconcileTab();
   lucide.createIcons();
@@ -753,6 +753,15 @@ function renderReconcileTab() {
     if (it) it.dms_free_qty += q; else freeUnmapDms += q;
   });
 
+  // Công tắc bật: cộng hàng 0đ vào Bán Kiot / Key DMS / Chênh lệch (kỳ đang chọn; tồn trước giữ nguyên)
+  if (showPromoInline) {
+    groupedMap.forEach(x => {
+      const k = x.kv_free_qty, d = x.dms_free_qty;
+      x.kv_paid_qty += k; x.dms_order_qty += d;
+      x.period_balance += k - d; x.total_balance += k - d;
+    });
+  }
+
   const activeRows = Array.from(groupedMap.values())
     .filter(r => r.kv_paid_qty > 0 || r.kv_free_qty > 0 || r.dms_free_qty > 0 || r.dms_order_qty > 0 || r.prev_balance !== 0 || r.total_balance !== 0)
     .sort((a, b) => a.display_order - b.display_order);
@@ -787,7 +796,7 @@ function renderReconcileTab() {
 
       const headerRow = `
         <tr class="${headerClass}">
-          <td class="py-2 px-2.5 font-extrabold text-[11px] uppercase tracking-wider">${title}${showPromoInline && (sKf || sDf) ? `<div class="normal-case tracking-normal text-[10px] font-bold text-amber-200">🎁 0đ: Kiot ${fmtNum(sKf)} | DMS ${fmtNum(sDf)}</div>` : ''}</td>
+          <td class="py-2 px-2.5 font-extrabold text-[11px] uppercase tracking-wider">${title}${showPromoInline && (sKf || sDf) ? `<div class="normal-case tracking-normal text-[10px] font-bold text-amber-200">🎁 đã gồm 0đ: Kiot ${fmtNum(sKf)} | DMS ${fmtNum(sDf)}</div>` : ''}</td>
           <td class="py-2 px-1.5 text-right font-extrabold text-[11px] tabular-nums">${fmtNum(sKv)}</td>
           <td class="py-2 px-1.5 text-right font-extrabold text-[11px] tabular-nums">${fmtNum(sDms)}</td>
           <td class="py-2 px-1.5 text-right font-extrabold text-[11px] tabular-nums">${formatBalance(sPrev)}</td>
@@ -805,7 +814,7 @@ function renderReconcileTab() {
                 <span>${r.group_name}</span>
               </div>
               ${showPromoInline && (r.kv_free_qty > 0 || r.dms_free_qty > 0)
-                ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded mt-0.5 ml-3">🎁 0đ: Kiot ${fmtNum(r.kv_free_qty)} | DMS ${fmtNum(r.dms_free_qty)}</span>`
+                ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded mt-0.5 ml-3">🎁 đã gồm 0đ: Kiot ${fmtNum(r.kv_free_qty)} | DMS ${fmtNum(r.dms_free_qty)}</span>`
                 : `<span class="text-[10px] text-slate-400 ml-3">${r.brand}${(r.kv_free_qty > 0 || r.dms_free_qty > 0) ? ' • có 0đ' : ''}</span>`
               }
             </td>
@@ -819,7 +828,7 @@ function renderReconcileTab() {
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span>Chênh lệch riêng kỳ chọn: <b class="${balanceTextColor(r.period_balance)}">${formatBalance(r.period_balance)}</b></span>
                 ${r.transfer_net ? `<span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-semibold">Luân chuyển đã duyệt: ${r.transfer_net > 0 ? '+' : '-'}${fmtNum(Math.abs(r.transfer_net))}</span>` : ''}
-                <span class="bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-semibold">0đ: Kiot xuất <b>${fmtNum(r.kv_free_qty)}</b> • DMS key <b>${fmtNum(r.dms_free_qty)}</b></span>
+                <span class="bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-semibold">0đ kỳ chọn: Kiot xuất <b>${fmtNum(r.kv_free_qty)}</b> • DMS key <b>${fmtNum(r.dms_free_qty)}</b>${showPromoInline ? ' (đã cộng vào số trên)' : ' (chưa cộng)'}</span>
               </div>
             </td>
           </tr>
@@ -841,7 +850,7 @@ function renderReconcileTab() {
         <td class="py-3 px-1.5 text-right tabular-nums ${totPrev > 0 ? 'text-emerald-300' : totPrev < 0 ? 'text-rose-300' : 'text-slate-300'}">${formatBalance(totPrev)}</td>
         <td class="py-3 px-2 text-right tabular-nums text-sm ${totTotal > 0 ? 'bg-emerald-800 text-emerald-200' : totTotal < 0 ? 'bg-rose-900 text-rose-200' : ''}">${formatBalance(totTotal)}</td>
       </tr>
-      ${showPromoInline ? `<tr><td colspan="5" class="py-1.5 px-2.5 text-[10px] font-semibold text-amber-200 bg-slate-800">🎁 Tổng 0đ: Kiot ${fmtNum(totKvFree + freeUnmapKv)} • DMS ${fmtNum(totDmsFreeRows + freeUnmapDms)} (không tính vào chênh lệch)${(freeUnmapKv || freeUnmapDms) ? ` — chưa map SKU: Kiot ${fmtNum(freeUnmapKv)}, DMS ${fmtNum(freeUnmapDms)}` : ''}</td></tr>` : ''}
+      ${showPromoInline ? `<tr><td colspan="5" class="py-1.5 px-2.5 text-[10px] font-semibold text-amber-200 bg-slate-800">🎁 Tổng 0đ: Kiot ${fmtNum(totKvFree)} • DMS ${fmtNum(totDmsFreeRows)} đã cộng vào Bán Kiot / Key DMS / Chênh lệch (tồn trước giữ nguyên)${(freeUnmapKv || freeUnmapDms) ? ` — chưa map SKU (chưa cộng): Kiot ${fmtNum(freeUnmapKv)}, DMS ${fmtNum(freeUnmapDms)}` : ''}</td></tr>` : ''}
     `;
   }
 
@@ -2027,12 +2036,14 @@ function renderPromoCompare(custMap, outMap) {
   const list = Array.from(rows.values()).sort((a, b) => Math.abs(b.kv - b.dms) - Math.abs(a.kv - a.dms) || b.kv - a.kv);
   const tKv = list.reduce((s, r) => s + r.kv, 0), tDms = list.reduce((s, r) => s + r.dms, 0);
   const tDiff = tKv - tDms;
+  const tNo = list.reduce((s, r) => s + Math.max(r.kv - r.dms, 0), 0);   // Kiot đã xuất, DMS chưa key
+  const tDu = list.reduce((s, r) => s + Math.max(r.dms - r.kv, 0), 0);   // DMS key nhiều hơn Kiot
   if (list.length === 0) {
     box.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 text-center text-xs text-slate-400">Chưa có hàng 0đ nào để so sánh trong kỳ chọn.</div>`;
     return;
   }
-  const diffCls = tDiff > 0 ? 'text-emerald-600' : tDiff < 0 ? 'text-rose-600' : 'text-slate-600';
-  const diffLbl = tDiff > 0 ? 'Chưa key DMS' : tDiff < 0 ? 'Key dư DMS' : 'Đã khớp';
+  const diffCls = tNo > 0 ? 'text-emerald-600' : tDu > 0 ? 'text-rose-600' : 'text-slate-600';
+  const diffLbl = (tNo === 0 && tDu === 0) ? 'Đã khớp' : 'Còn nợ (chưa key)';
   const shopList = (m, nameMap, color) => m.size === 0
     ? '<div class="text-[10px] text-slate-400">—</div>'
     : Array.from(m.entries()).sort((a, b) => b[1] - a[1]).map(([code, q]) => `<div class="flex justify-between gap-2 text-[10px]"><span class="text-slate-700">${esc(nameMap.get(code) || code)}</span><span class="font-bold tabular-nums ${color}">${fmtNum(q)}</span></div>`).join('');
@@ -2040,19 +2051,19 @@ function renderPromoCompare(custMap, outMap) {
     <div class="bg-white rounded-2xl border border-amber-200 shadow-xs overflow-hidden">
       <div class="bg-amber-900 text-white px-3 py-2.5">
         <div class="text-[11px] font-extrabold uppercase tracking-wide">So sánh 0đ: Kiot xuất vs DMS key</div>
-        <div class="text-[10px] text-amber-200">Kỳ đang chọn • để biết đã key & trả NPP chưa</div>
+        <div class="text-[10px] text-amber-200">Kiot là gốc • kỳ đang chọn • xem còn nợ bao nhiêu chưa key & trả NPP</div>
       </div>
       <div class="grid grid-cols-3 text-center border-b border-slate-200">
         <div class="py-2.5"><div class="text-[10px] text-slate-500">Kiot xuất</div><div class="text-base font-extrabold text-slate-900 tabular-nums">${fmtNum(tKv)}</div></div>
         <div class="py-2.5 border-x border-slate-200"><div class="text-[10px] text-slate-500">DMS đã key</div><div class="text-base font-extrabold text-slate-900 tabular-nums">${fmtNum(tDms)}</div></div>
-        <div class="py-2.5"><div class="text-[10px] ${diffCls} font-semibold">${diffLbl}</div><div class="text-base font-extrabold tabular-nums ${diffCls}">${formatBalance(tDiff)}</div></div>
+        <div class="py-2.5"><div class="text-[10px] ${diffCls} font-semibold">${diffLbl}</div><div class="text-base font-extrabold tabular-nums ${diffCls}">${tNo > 0 ? '+' + fmtNum(tNo) : (tDu > 0 ? '0' : '✓')}</div>${tDu > 0 ? `<div class="text-[10px] font-semibold text-rose-600">key dư (${fmtNum(tDu)})</div>` : ''}</div>
       </div>
       <table class="w-full text-[11px] sm:text-xs border-collapse">
         <thead><tr class="bg-slate-100 text-slate-600 font-bold text-[10px] uppercase">
           <th class="py-2 px-2.5 text-left">Sản phẩm (chạm xem quán)</th>
           <th class="py-2 px-1.5 text-right w-12">Kiot</th>
           <th class="py-2 px-1.5 text-right w-12">DMS</th>
-          <th class="py-2 px-2 text-right w-14">Lệch</th>
+          <th class="py-2 px-2 text-right w-14">Còn nợ</th>
         </tr></thead>
         <tbody class="divide-y divide-slate-200">
           ${list.map((r, i) => {
@@ -2073,7 +2084,7 @@ function renderPromoCompare(custMap, outMap) {
           }).join('')}
         </tbody>
       </table>
-      <div class="px-3 py-1.5 text-[10px] text-slate-500 bg-slate-50 border-t border-slate-200"><span class="text-emerald-600 font-bold">+</span> chưa key DMS • <span class="text-rose-600 font-bold">( )</span> key dư DMS • chỉ tham khảo, không tính vào chênh lệch</div>
+      <div class="px-3 py-1.5 text-[10px] text-slate-500 bg-slate-50 border-t border-slate-200"><span class="text-emerald-600 font-bold">+</span> còn nợ (Kiot đã xuất, DMS chưa key) • <span class="text-rose-600 font-bold">( )</span> DMS key dư so với Kiot</div>
     </div>`;
 }
 
