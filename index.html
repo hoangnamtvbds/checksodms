@@ -201,10 +201,7 @@
                 <i data-lucide="repeat" class="w-3.5 h-3.5"></i> Luân chuyển số
                 <span id="badge-transfer" class="hidden bg-rose-500 text-white text-[10px] font-bold rounded-full px-1.5 leading-4">0</span>
               </button>
-              <button onclick="togglePromoInline()" id="btnTogglePromoInline" role="switch" aria-checked="false" class="flex items-center gap-1.5 text-[10px] font-semibold text-amber-200">
-                <span id="lblTogglePromo">🎁 0đ</span>
-                <span id="promoSwitchTrack" class="relative inline-block w-9 h-5 rounded-full transition-colors bg-white/25"><span id="promoSwitchKnob" class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform"></span></span>
-              </button>
+
             </div>
           </div>
 
@@ -241,8 +238,14 @@
 
         <!-- BẢNG ĐỐI CHIẾU SKU (TÁCH RÕ MÀU SẮC PREMIUM VS MAINSTREAM) -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[10px] text-slate-500">
-            <span class="font-bold text-slate-700 uppercase">Bảng Đối Chiếu SKU</span>
+          <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 text-[10px] text-slate-500 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-700 uppercase">Bảng Đối Chiếu SKU</span>
+              <button onclick="togglePromoInline()" id="btnTogglePromoInline" role="switch" aria-checked="false" class="flex items-center gap-1.5 text-[11px] font-bold text-amber-800 bg-amber-100 border border-amber-200 rounded-full pl-2.5 pr-1.5 py-1">
+                <span id="lblTogglePromo">🎁 Gồm hàng 0đ</span>
+                <span id="promoSwitchTrack" class="relative inline-block w-9 h-5 rounded-full transition-colors bg-slate-300"><span id="promoSwitchKnob" class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform"></span></span>
+              </button>
+            </div>
             <div class="flex items-center gap-2.5">
               <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-600"></span><b>+</b> Chưa key DMS</span>
               <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-600"></span><b>(-)</b> Key dư DMS</span>
