@@ -2042,7 +2042,7 @@ function renderPromoCompare(custMap, outMap) {
     box.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 text-center text-xs text-slate-400">Chưa có hàng 0đ nào để so sánh trong kỳ chọn.</div>`;
     return;
   }
-  const diffCls = tNo > 0 ? 'text-emerald-600' : tDu > 0 ? 'text-rose-600' : 'text-slate-600';
+  const diffCls = tNo > 0 ? 'text-rose-600' : tDu > 0 ? 'text-emerald-600' : 'text-slate-600';
   const diffLbl = (tNo === 0 && tDu === 0) ? 'Đã khớp' : 'Còn nợ (chưa key)';
   const shopList = (m, nameMap, color) => m.size === 0
     ? '<div class="text-[10px] text-slate-400">—</div>'
@@ -2056,7 +2056,7 @@ function renderPromoCompare(custMap, outMap) {
       <div class="grid grid-cols-3 text-center border-b border-slate-200">
         <div class="py-2.5"><div class="text-[10px] text-slate-500">Kiot xuất</div><div class="text-base font-extrabold text-slate-900 tabular-nums">${fmtNum(tKv)}</div></div>
         <div class="py-2.5 border-x border-slate-200"><div class="text-[10px] text-slate-500">DMS đã key</div><div class="text-base font-extrabold text-slate-900 tabular-nums">${fmtNum(tDms)}</div></div>
-        <div class="py-2.5"><div class="text-[10px] ${diffCls} font-semibold">${diffLbl}</div><div class="text-base font-extrabold tabular-nums ${diffCls}">${tNo > 0 ? '+' + fmtNum(tNo) : (tDu > 0 ? '0' : '✓')}</div>${tDu > 0 ? `<div class="text-[10px] font-semibold text-rose-600">key dư (${fmtNum(tDu)})</div>` : ''}</div>
+        <div class="py-2.5"><div class="text-[10px] ${diffCls} font-semibold">${diffLbl}</div><div class="text-base font-extrabold tabular-nums ${diffCls}">${tNo > 0 ? '-' + fmtNum(tNo) : (tDu > 0 ? '0' : '✓')}</div>${tDu > 0 ? `<div class="text-[10px] font-semibold text-emerald-600">key dư +${fmtNum(tDu)}</div>` : ''}</div>
       </div>
       <table class="w-full text-[11px] sm:text-xs border-collapse">
         <thead><tr class="bg-slate-100 text-slate-600 font-bold text-[10px] uppercase">
@@ -2067,13 +2067,13 @@ function renderPromoCompare(custMap, outMap) {
         </tr></thead>
         <tbody class="divide-y divide-slate-200">
           ${list.map((r, i) => {
-            const d = r.kv - r.dms;
+            const d = r.dms - r.kv;   // Kiot là gốc: DMS thiếu so với Kiot => số âm (nợ)
             return `
             <tr onclick="toggleAccordion('cmp-${i}')" class="cursor-pointer hover:bg-amber-50/40">
               <td class="py-2.5 px-2.5 font-bold text-slate-900 leading-snug">${esc(r.name)}${knownNames.has(r.name) ? '' : ' <span class="text-[9px] font-bold text-rose-600 bg-rose-50 px-1 rounded">chưa map SKU</span>'}</td>
               <td class="py-2.5 px-1.5 text-right font-bold tabular-nums">${fmtNum(r.kv)}</td>
               <td class="py-2.5 px-1.5 text-right font-bold tabular-nums text-slate-700">${fmtNum(r.dms)}</td>
-              <td class="py-2.5 px-2 text-right font-extrabold tabular-nums ${balanceCellBg(d)}">${d === 0 ? '✓' : formatBalance(d)}</td>
+              <td class="py-2.5 px-2 text-right font-extrabold tabular-nums ${balanceCellBg(d)}">${d === 0 ? '✓' : (d > 0 ? '+' + fmtNum(d) : '-' + fmtNum(-d))}</td>
             </tr>
             <tr id="cmp-${i}" class="hidden bg-slate-50"><td colspan="4" class="p-2.5">
               <div class="grid grid-cols-2 gap-2">
@@ -2084,7 +2084,7 @@ function renderPromoCompare(custMap, outMap) {
           }).join('')}
         </tbody>
       </table>
-      <div class="px-3 py-1.5 text-[10px] text-slate-500 bg-slate-50 border-t border-slate-200"><span class="text-emerald-600 font-bold">+</span> còn nợ (Kiot đã xuất, DMS chưa key) • <span class="text-rose-600 font-bold">( )</span> DMS key dư so với Kiot</div>
+      <div class="px-3 py-1.5 text-[10px] text-slate-500 bg-slate-50 border-t border-slate-200"><span class="text-rose-600 font-bold">-</span> còn nợ (Kiot đã xuất, DMS chưa key) • <span class="text-emerald-600 font-bold">+</span> DMS key dư so với Kiot</div>
     </div>`;
 }
 
