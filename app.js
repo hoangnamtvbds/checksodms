@@ -682,6 +682,38 @@ function balanceCellBg(val) {
 // =========================================================================
 // TAB 1: ĐỐI CHIẾU SẢN LƯỢNG & LŨY KẾ (MÀU SẮC PREMIUM VS MAINSTREAM TÁCH BIỆT)
 // =========================================================================
+// ===== ẨN TẠM SẢN PHẨM (lưu trên máy này, theo từng sale) =====
+const hideKey = () => `cb_hide_sku:${getActiveSalesRepId() || 'ALL'}`;
+function getHidden() { try { return new Set(JSON.parse(localStorage.getItem(hideKey()) || '[]')); } catch { return new Set(); } }
+function toggleHideSku(id) {
+  const h = getHidden(); h.has(id) ? h.delete(id) : h.add(id);
+  try { localStorage.setItem(hideKey(), JSON.stringify([...h])); } catch { alert('Máy không lưu được danh sách ẩn'); }
+  renderReconcileTab();
+}
+
+// Các mã đang gộp vào 1 nhóm, kèm số lượng kỳ chọn
+function skuBreakdown(groupId, groupName) {
+  const m = new Map();
+  const get = (src, code, name) => {
+    const k = src + '_' + code;
+    if (!m.has(k)) m.set(k, { src, code, name, paid: 0, free: 0 });
+    return m.get(k);
+  };
+  state.skuMappings.forEach(x => { if (x.product_group_id === groupId) get(x.source_system, x.raw_code, x.raw_name); });
+  const add = (src, l, free) => {
+    if (getLineGroup(src, l) !== groupName) return;
+    get(src, l.raw_product_code, l.raw_product_name)[free ? 'free' : 'paid'] += Number(l.quantity || 0);
+  };
+  state.kvLinesSelected.forEach(l => add('KIOTVIET', l, l.is_free_gift));
+  state.dmsLinesSelected.forEach(l => { if (isDmsFree(l)) add('DMS', l, true); else if (dmsCounted(l)) add('DMS', l, false); });
+  const rows = [...m.values()].sort((a, b) => b.src.localeCompare(a.src) || b.paid - a.paid);
+  return `<div class="mt-2 space-y-1"><div class="font-bold text-slate-800">Đang gộp ${rows.length} mã</div>${rows.map(r => `
+    <div class="flex justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2 py-1">
+      <span><b class="${r.src === 'KIOTVIET' ? 'text-emerald-700' : 'text-blue-700'}">${r.src === 'KIOTVIET' ? 'KIOT' : esc(r.src)} • ${esc(r.code)}</b><br>${esc(r.name)}</span>
+      <span class="text-right shrink-0 font-bold tabular-nums">${fmtNum(r.paid)}${r.free ? `<br><span class="text-amber-700">0đ: ${fmtNum(r.free)}</span>` : ''}</span>
+    </div>`).join('')}</div>`;
+}
+
 function renderReconcileTab() {
   const sortedSel = [...selectedMonths].sort();
   const firstSelMonth = sortedSel[0];
@@ -762,9 +794,13 @@ function renderReconcileTab() {
     });
   }
 
-  const activeRows = Array.from(groupedMap.values())
+  const hidden = getHidden();
+  const allRows = Array.from(groupedMap.values())
     .filter(r => r.kv_paid_qty > 0 || r.kv_free_qty > 0 || r.dms_free_qty > 0 || r.dms_order_qty > 0 || r.prev_balance !== 0 || r.total_balance !== 0)
     .sort((a, b) => a.display_order - b.display_order);
+
+  const activeRows = allRows.filter(r => !hidden.has(r.product_group_id));
+  const hiddenRows = allRows.filter(r => hidden.has(r.product_group_id));
 
   const premiumRows = activeRows.filter(r => r.tier === 'Premium');
   const mainstreamRows = activeRows.filter(r => r.tier === 'Mainstream');
@@ -829,7 +865,9 @@ function renderReconcileTab() {
                 <span>Chênh lệch riêng kỳ chọn: <b class="${balanceTextColor(r.period_balance)}">${formatBalance(r.period_balance)}</b></span>
                 ${r.transfer_net ? `<span class="bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-semibold">Luân chuyển đã duyệt: ${r.transfer_net > 0 ? '+' : '-'}${fmtNum(Math.abs(r.transfer_net))}</span>` : ''}
                 <span class="bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-semibold">0đ kỳ chọn: Kiot xuất <b>${fmtNum(r.kv_free_qty)}</b> • DMS key <b>${fmtNum(r.dms_free_qty)}</b>${showPromoInline ? ' (đã cộng vào số trên)' : ' (chưa cộng)'}</span>
+                <button onclick="toggleHideSku(${esc(JSON.stringify(r.product_group_id))})" class="bg-slate-200 text-slate-700 px-2 py-1 rounded font-bold">🙈 Tạm ẩn</button>
               </div>
+              ${skuBreakdown(r.product_group_id, r.group_name)}
             </td>
           </tr>
         `;
@@ -852,6 +890,13 @@ function renderReconcileTab() {
       </tr>
       ${showPromoInline ? `<tr><td colspan="5" class="py-1.5 px-2.5 text-[10px] font-semibold text-amber-200 bg-slate-800">🎁 Tổng 0đ: Kiot ${fmtNum(totKvFree)} • DMS ${fmtNum(totDmsFreeRows)} đã cộng vào Bán Kiot / Key DMS / Chênh lệch (tồn trước giữ nguyên)${(freeUnmapKv || freeUnmapDms) ? ` — chưa map SKU (chưa cộng): Kiot ${fmtNum(freeUnmapKv)}, DMS ${fmtNum(freeUnmapDms)}` : ''}</td></tr>` : ''}
     `;
+  }
+
+  if (hiddenRows.length) {
+    tbody.innerHTML += `<tr><td colspan="5" class="px-3 py-2 bg-slate-100 text-[11px]">
+      <details><summary class="font-bold text-slate-600 cursor-pointer">🙈 Đang ẩn ${hiddenRows.length} SP (không tính vào tổng) • chênh lệch ${formatBalance(hiddenRows.reduce((a, r) => a + r.total_balance, 0))}</summary>
+      ${hiddenRows.map(r => `<div class="flex justify-between items-center gap-2 mt-1.5"><span>${esc(r.group_name)}: <b>${formatBalance(r.total_balance)}</b></span><button onclick="toggleHideSku(${esc(JSON.stringify(r.product_group_id))})" class="bg-emerald-700 text-white px-2 py-1 rounded font-bold">Hiện lại</button></div>`).join('')}
+      </details></td></tr>`;
   }
 
   const freeTotal = state.kvLinesSelected.filter(l => l.is_free_gift).reduce((s, l) => s + Number(l.quantity), 0);
@@ -1580,10 +1625,10 @@ function renderPromoTab() {
   renderPromoCompare(custMap, outMap);
   const repMap = new Map(state.salesReps.map(r => [r.id, r.full_name]));
 
-  const group = (lines, custKey, nameMap, dateKey) => {
+  const group = (lines, custKey, nameMap, dateKey, src) => {
     const g = new Map();
     lines.forEach(l => {
-      const k = l.raw_product_name;
+      const k = getLineGroup(src, l);
       if (!g.has(k)) g.set(k, { name: k, total: 0, shops: new Map() });
       const e = g.get(k), q = Number(l.quantity || 0), code = l[custKey];
       e.total += q;
@@ -1603,7 +1648,7 @@ function renderPromoTab() {
   const freeLines = state.kvLinesSelected.filter(l => l.is_free_gift);
   const totalFree = freeLines.reduce((x, l) => x + Number(l.quantity), 0);
   document.getElementById('badge-kvFreeTotal').innerText = fmtNum(totalFree);
-  const kvGroups = group(freeLines, 'kv_customer_code', custMap, 'sale_date');
+  const kvGroups = group(freeLines, 'kv_customer_code', custMap, 'sale_date', 'KIOTVIET');
   const kvFreeBody = document.getElementById('kvFreeTableBody');
   const kvFreeFoot = document.getElementById('kvFreeTableFoot');
   if (kvGroups.length === 0) {
@@ -1623,7 +1668,7 @@ function renderPromoTab() {
   const dmsFreeLines = state.dmsLinesSelected.filter(l => isDmsFree(l));
   const totalDmsFree = dmsFreeLines.reduce((x, l) => x + Number(l.quantity), 0);
   document.getElementById('badge-dmsFreeTotal').innerText = fmtNum(totalDmsFree);
-  const dfGroups = group(dmsFreeLines.map(l => ({ ...l, combined_note: l.promotion_name })), 'dms_outlet_code', outMap, 'ordered_date');
+  const dfGroups = group(dmsFreeLines.map(l => ({ ...l, combined_note: l.promotion_name })), 'dms_outlet_code', outMap, 'ordered_date', 'DMS');
   const dfBody = document.getElementById('dmsFreeTableBody');
   const dfFoot = document.getElementById('dmsFreeTableFoot');
   if (dfGroups.length === 0) {
@@ -1643,7 +1688,7 @@ function renderPromoTab() {
   const voucherLines = state.dmsLinesSelected.filter(l => l.is_posm_voucher && l.order_type === 'Order');
   const totalVouchers = voucherLines.reduce((x, l) => x + Number(l.quantity), 0);
   document.getElementById('badge-dmsVoucherTotal').innerText = fmtNum(totalVouchers);
-  const vGroups = group(voucherLines, 'dms_outlet_code', outMap, 'ordered_date');
+  const vGroups = group(voucherLines, 'dms_outlet_code', outMap, 'ordered_date', 'DMS');
   
   const vBody = document.getElementById('dmsVoucherTableBody');
   const vFoot = document.getElementById('dmsVoucherTableFoot');
@@ -1666,7 +1711,8 @@ function renderPromoTab() {
 // =========================================================================
 function openSkuModal() {
   const container = document.getElementById('skuMappingList');
-  container.innerHTML = state.skuMappings.filter(m => !isIgnoredSku(m.raw_code)).map(m => `
+  const open = new Set([...container.querySelectorAll('details[open]')].map(d => d.dataset.g));
+  const card = m => `
     <div class="p-3 rounded-xl border ${!m.product_group_id ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'} space-y-1.5">
       <div class="flex items-center justify-between text-xs">
         <span class="font-bold text-emerald-800">${m.source_system === 'KIOTVIET' ? 'KIOT' : m.source_system} • ${m.raw_code}</span>
@@ -1677,7 +1723,17 @@ function openSkuModal() {
         ${state.productGroups.map(g => `<option value="${g.id}" ${g.id === m.product_group_id ? 'selected' : ''}>[${g.tier || 'Premium'}] ${g.group_name}</option>`).join('')}
       </select>
     </div>
-  `).join('');
+  `;
+  const list = state.skuMappings.filter(m => !isIgnoredSku(m.raw_code));
+  const known = new Set(state.productGroups.map(g => g.id));
+  const section = (key, title, items, forceOpen) => items.length ? `
+    <details data-g="${esc(key)}" ${forceOpen || open.has(String(key)) ? 'open' : ''} class="rounded-xl border border-slate-200 p-2">
+      <summary class="text-xs font-bold text-slate-800 cursor-pointer">${title} (${items.length} mã)</summary>
+      <div class="space-y-2 mt-2">${items.map(card).join('')}</div>
+    </details>` : '';
+  container.innerHTML = section('none', '⚠️ Chưa phân nhóm', list.filter(m => !known.has(m.product_group_id)), true)
+    + [...state.productGroups].sort((x, y) => x.display_order - y.display_order)
+      .map(g => section(g.id, `[${esc(g.tier || 'Premium')}] ${esc(g.group_name)}`, list.filter(m => m.product_group_id === g.id))).join('');
   document.getElementById('skuModal').classList.remove('hidden');
 }
 
@@ -1687,6 +1743,7 @@ async function updateSkuGroup(mappingId, groupId) {
   }).eq('id', mappingId);
   if (error) return alert('Không gán được nhóm: ' + error.message);
   await refreshAllData();
+  openSkuModal();
 }
 
 async function createProductGroup() {
