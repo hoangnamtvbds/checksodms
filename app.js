@@ -1938,13 +1938,13 @@ function renderLastUpdate() {
   const d = new Date(m.at), mins = Math.max(0, Math.round((Date.now() - d) / 60000));
   const ago = mins < 1 ? 'vừa xong' : mins < 60 ? `${mins} phút trước` : mins < 1440 ? `${Math.floor(mins / 60)} giờ trước` : `${Math.floor(mins / 1440)} ngày trước`;
   txt.innerText = `Cập nhật ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${fmtDM(m.at)} • ${ago}`;
+  txt.title = 'Chạm để xem số liệu đến ngày nào';
   const stale = mins >= 1440;
   row.classList.toggle('text-amber-300', stale);
-  row.classList.toggle('text-emerald-200', !stale);
-  row.querySelectorAll('.lu-dot').forEach(e => { e.classList.toggle('bg-amber-300', stale); e.classList.toggle('bg-emerald-300', !stale); });
+  row.classList.toggle('text-emerald-100', !stale);
   const parts = [m.kv_max && `Kiot đến ${fmtDM(m.kv_max)}`, m.dms_max && `DMS đến ${fmtDM(m.dms_max)}`].filter(Boolean);
   sub.innerText = parts.join(' • ');
-  sub.classList.toggle('hidden', !parts.length);
+  if (!parts.length) sub.classList.add('hidden');
 }
 
 async function saveLastUpdate(info) {
