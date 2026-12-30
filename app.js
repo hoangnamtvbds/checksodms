@@ -253,6 +253,7 @@ function applyUserPermissions() {
   document.getElementById('statusDot').classList.toggle('hidden', isAdm);
   ['btnMenuSku', 'btnMenuLog'].forEach(id => document.getElementById(id).classList.toggle('hidden', !isManagerRole()));
   document.getElementById('btnMenuStorage').classList.toggle('hidden', !isAdm);
+  document.getElementById('btnMenuReps').classList.toggle('hidden', !isAdm);
   document.getElementById('settingsName').innerText = currentUser.display_name;
   document.getElementById('settingsRole').innerText = roleLabel;
   document.getElementById('settingsAvatar').innerText = (currentUser.display_name || '?').trim().charAt(0).toUpperCase();
@@ -491,6 +492,7 @@ function hydrateFromCache() {
 }
 
 async function refreshAllData() {
+  loadLastUpdate();
   state._staticOk = false; // nạp lại cả danh sách khách/outlet
   const [resReps, resGroups, resMaps, resVM] = await Promise.all([
     supabaseClient.from('sales_reps').select('*').order('full_name'),
@@ -1788,10 +1790,12 @@ async function processExcelUploads() {
   const btn = document.getElementById('btnProcessUpload');
   btn.disabled = true;
   document.getElementById('uploadLogBox').innerHTML = '';
+  uploadInfo = {};
 
   try {
     if (fileKv) await importKiotVietExcel(fileKv);
     if (fileDms) await importDmsExcel(fileDms);
+    await saveLastUpdate(uploadInfo);
     logUpload('HOÀN TẤT! Đang tải lại số liệu...');
     if (currentUser?.role === 'ADMIN') loadStorageUsage();
     await refreshAllData();
@@ -1819,15 +1823,140 @@ function parseExcelDate(val) {
   return isNaN(d.getTime()) ? null : d;
 }
 
+const stripVN = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+const sellerPhone = t => (String(t || '').match(/0\d{9,10}/) || [''])[0];
+const sellerNameKey = t => stripVN(t).replace(/\d{9,11}/g, ' ').replace(/carlsbergs?/g, ' ').replace(/\s+/g, ' ').trim();
+
 function findSalesRepIdByKvName(rawSeller) {
   if (!rawSeller) return null;
   const norm = rawSeller.trim().toLowerCase();
+  const ph = sellerPhone(rawSeller);
   for (const rep of state.salesReps) {
     if ((rep.kv_seller_names || []).some(n => n.trim().toLowerCase() === norm)) return rep.id;
     if (rep.phone && norm.includes(rep.phone)) return rep.id;
+    if (ph && rep.phone && String(rep.phone).replace(/\D/g, '').replace(/^84/, '0') === ph) return rep.id;
+  }
+  // Không khớp số/điện thoại: so tên, bỏ dấu, bỏ chữ CARLSBERG(S) và số điện thoại
+  const key = sellerNameKey(rawSeller);
+  if (key) for (const rep of state.salesReps) {
+    if (sellerNameKey(rep.full_name) === key || (rep.kv_seller_names || []).some(n => sellerNameKey(n) === key)) return rep.id;
   }
   return null;
 }
+
+// Hỏi admin: người bán Kiot chưa khớp là sale nào? (ghi nhớ cho lần sau)
+function askRepForSeller(name, count) {
+  return new Promise(resolve => {
+    const ov = document.createElement('div');
+    ov.className = 'fixed inset-0 z-[70] bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4';
+    ov.innerHTML = `<div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl">
+      <h3 class="font-bold text-slate-800">Người bán chưa khớp</h3>
+      <p class="text-sm text-slate-600"><b class="break-words">${esc(name)}</b> có ${count} dòng trong file Kiot. Đây là sale nào?</p>
+      <select class="w-full px-3 py-2.5 border border-slate-300 rounded-xl bg-white text-sm">
+        <option value="">-- Chọn sale --</option>${state.salesReps.map(r => `<option value="${r.id}">${esc(r.full_name)}</option>`).join('')}
+      </select>
+      <div class="grid grid-cols-2 gap-2">
+        <button data-a="skip" class="py-2.5 rounded-xl bg-slate-100 font-bold text-slate-600">Bỏ qua</button>
+        <button data-a="ok" class="py-2.5 rounded-xl bg-emerald-700 text-white font-bold">Lưu & nhớ</button>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const sel = ov.querySelector('select');
+    ov.querySelector('[data-a=skip]').onclick = () => { ov.remove(); resolve(null); };
+    ov.querySelector('[data-a=ok]').onclick = () => { if (!sel.value) return sel.focus(); ov.remove(); resolve(sel.value); };
+  });
+}
+
+async function resolveUnmatchedSellers(rows) {
+  if (!isManagerRole()) return;
+  const cnt = new Map();
+  rows.forEach(r => { const n = String(r['Người bán'] || '').trim(); if (n) cnt.set(n, (cnt.get(n) || 0) + 1); });
+  for (const [n, c] of cnt) {
+    if (findSalesRepIdByKvName(n)) continue;
+    const repId = await askRepForSeller(n, c);
+    if (!repId) continue;
+    const rep = state.salesReps.find(x => String(x.id) === String(repId));
+    const names = [...(rep.kv_seller_names || []), n];
+    const { error } = await supabaseClient.from('sales_reps').update({ kv_seller_names: names }).eq('id', repId);
+    if (error) logUpload('⚠ Không lưu được tên người bán: ' + error.message);
+    else { rep.kv_seller_names = names; logUpload(`Đã ghi nhớ "${n}" → ${rep.full_name}`); }
+  }
+}
+
+// ===== HỒ SƠ SALE (admin) =====
+function openRepsModal() {
+  document.getElementById('repsList').innerHTML = state.salesReps.map(r => `
+    <div class="p-3 rounded-2xl border border-slate-200 space-y-2 text-xs" data-rep="${r.id}">
+      <b class="text-sm text-slate-900">${esc(r.full_name)}</b>
+      <label class="block text-slate-500 font-semibold">Số điện thoại
+        <input data-f="phone" value="${esc(r.phone || '')}" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm text-slate-900 font-normal"></label>
+      <label class="block text-slate-500 font-semibold">Tên người bán trên Kiot (mỗi dòng 1 tên)
+        <textarea data-f="kv" rows="2" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm text-slate-900 font-normal">${esc((r.kv_seller_names || []).join('\n'))}</textarea></label>
+      <label class="block text-slate-500 font-semibold">Tên CVTCSR trên DMS
+        <input data-f="dms" value="${esc(r.dms_cvtcsr_name || '')}" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl text-sm text-slate-900 font-normal"></label>
+      <button onclick="saveRepProfile('${r.id}', this)" class="w-full bg-emerald-700 text-white font-bold py-2 rounded-xl">Lưu</button>
+    </div>`).join('');
+  document.getElementById('repsModal').classList.remove('hidden');
+}
+
+async function saveRepProfile(id, btn) {
+  const box = document.querySelector(`[data-rep="${id}"]`);
+  const q = f => box.querySelector(`[data-f=${f}]`).value.trim();
+  const patch = {
+    phone: q('phone') || null,
+    kv_seller_names: q('kv').split('\n').map(x => x.trim()).filter(Boolean),
+    dms_cvtcsr_name: q('dms')
+  };
+  btn.disabled = true;
+  const { error } = await supabaseClient.from('sales_reps').update(patch).eq('id', id);
+  btn.disabled = false;
+  if (error) return alert('Không lưu được: ' + error.message);
+  Object.assign(state.salesReps.find(r => String(r.id) === String(id)), patch);
+  btn.innerText = '✓ Đã lưu';
+  setTimeout(() => { btn.innerText = 'Lưu'; }, 1500);
+}
+
+// ===== GIỜ CẬP NHẬT DỮ LIỆU (hiện ở header, dùng chung cho mọi người) =====
+let lastUpdateMeta = null;
+let uploadInfo = {};
+const fmtDM = iso => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
+
+async function loadLastUpdate() {
+  try {
+    const { data, error } = await supabaseClient.from('app_meta').select('value').eq('key', 'last_update').maybeSingle();
+    if (error) throw error;
+    lastUpdateMeta = data ? JSON.parse(data.value) : null;
+  } catch (e) { console.warn('app_meta:', e.message || e); }
+  renderLastUpdate();
+}
+
+function renderLastUpdate() {
+  const row = document.getElementById('lastUpdateRow');
+  if (!row) return;
+  const txt = document.getElementById('lastUpdateText'), sub = document.getElementById('lastUpdateSub');
+  const m = lastUpdateMeta;
+  if (!m || !m.at) { txt.innerText = 'Chưa có mốc cập nhật'; sub.classList.add('hidden'); return; }
+  const d = new Date(m.at), mins = Math.max(0, Math.round((Date.now() - d) / 60000));
+  const ago = mins < 1 ? 'vừa xong' : mins < 60 ? `${mins} phút trước` : mins < 1440 ? `${Math.floor(mins / 60)} giờ trước` : `${Math.floor(mins / 1440)} ngày trước`;
+  txt.innerText = `Cập nhật ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${fmtDM(m.at)} • ${ago}`;
+  const stale = mins >= 1440;
+  row.classList.toggle('text-amber-300', stale);
+  row.classList.toggle('text-emerald-200', !stale);
+  row.querySelectorAll('.lu-dot').forEach(e => { e.classList.toggle('bg-amber-300', stale); e.classList.toggle('bg-emerald-300', !stale); });
+  const parts = [m.kv_max && `Kiot đến ${fmtDM(m.kv_max)}`, m.dms_max && `DMS đến ${fmtDM(m.dms_max)}`].filter(Boolean);
+  sub.innerText = parts.join(' • ');
+  sub.classList.toggle('hidden', !parts.length);
+}
+
+async function saveLastUpdate(info) {
+  const prev = lastUpdateMeta || {};
+  const meta = { at: new Date().toISOString(), kv_max: info.kv_max || prev.kv_max || null, dms_max: info.dms_max || prev.dms_max || null, by: currentUser?.display_name || null };
+  const { error } = await supabaseClient.from('app_meta').upsert({ key: 'last_update', value: JSON.stringify(meta) }, { onConflict: 'key' });
+  if (error) { logUpload('⚠ Chưa lưu được giờ cập nhật (cần tạo bảng app_meta): ' + error.message); return; }
+  lastUpdateMeta = meta;
+  renderLastUpdate();
+}
+setInterval(renderLastUpdate, 60000);
+setInterval(loadLastUpdate, 300000);
 
 function findSalesRepIdByDmsName(rawCvtcsr) {
   if (!rawCvtcsr) return null;
@@ -1843,6 +1972,7 @@ async function importKiotVietExcel(file) {
   const wb = XLSX.read(buf, { type: 'array', cellDates: false });
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: null });
   if (rows.length && !('Mã hàng' in rows[0])) throw new Error('File Kiot sai định dạng (không có cột "Mã hàng").');
+  await resolveUnmatchedSellers(rows);
   logUpload(`Đang xử lý ${rows.length} dòng Kiot...`);
   await tick();
 
@@ -1923,6 +2053,7 @@ async function importKiotVietExcel(file) {
   }
 
   logUpload(`Tìm thấy ${salesLines.length} dòng Carlsberg.`);
+  uploadInfo.kv_max = salesLines.reduce((m, l) => l.sale_date > m ? l.sale_date : m, '') || null;
   if (skippedCancel) logUpload(`Bỏ ${skippedCancel} dòng hóa đơn đã hủy.`);
   if (skippedKw) logUpload(`⚠ Bỏ ${skippedKw} dòng không thuộc nhãn Carlsberg, vd: ${[...skippedNames].join('; ')}`);
   if (noRepKv.size) logUpload(`⚠ Chưa khớp sale với người bán: ${[...noRepKv].map(([n, c]) => `${n} (${c})`).join(', ')}`);
@@ -2043,6 +2174,7 @@ async function importDmsExcel(file) {
   }
 
   logUpload(`Tìm thấy ${dmsLines.length} dòng NPP Viet Bill.`);
+  uploadInfo.dms_max = dmsLines.reduce((m, l) => l.ordered_date > m ? l.ordered_date : m, '') || null;
   logUpload(`Trạng thái đơn trong file: ${[...statusSeen].join(', ') || '(trống)'}`);
   if (skippedCancel) logUpload(`Bỏ ${skippedCancel} dòng đơn hủy/từ chối.`);
   if (noRepDms.size) logUpload(`⚠ Chưa khớp sale với CVTCSR: ${[...noRepDms].map(([n, c]) => `${n} (${c})`).join(', ')}`);
