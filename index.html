@@ -100,6 +100,14 @@
               <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span><button id="btnStorageRing" onclick="openStorageModal()" class="hidden shrink-0 leading-none"></button>
               <span id="currentUserBadge" class="truncate">Đang tải...</span>
             </div>
+            <div id="lastUpdateRow" class="flex items-center gap-1.5 text-[11px] text-emerald-200 mt-0.5">
+              <span class="relative flex w-2 h-2 shrink-0">
+                <span class="lu-dot animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
+                <span class="lu-dot relative inline-flex w-2 h-2 rounded-full bg-emerald-300"></span>
+              </span>
+              <span id="lastUpdateText" class="truncate font-semibold">Đang tải mốc cập nhật...</span>
+            </div>
+            <div id="lastUpdateSub" class="hidden text-[10px] text-emerald-300/80 pl-3.5 truncate"></div>
           </div>
         </div>
 
@@ -553,6 +561,11 @@
         <span class="flex-1 min-w-0"><b class="block text-sm text-slate-900">Nhật ký luân chuyển</b></span>
         <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
       </button>
+      <button id="btnMenuReps" onclick="menuGo('openRepsModal')" class="hidden w-full flex items-center gap-3 p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 text-left active:scale-[.99] transition">
+        <span class="w-9 h-9 shrink-0 rounded-xl bg-emerald-700 text-white flex items-center justify-center"><i data-lucide="id-card" class="w-4 h-4"></i></span>
+        <span class="flex-1 min-w-0"><b class="block text-sm text-slate-900">Hồ sơ Sale</b></span>
+        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
+      </button>
       <button id="btnAdminUsers" onclick="menuGo('openUsersModal')" class="hidden w-full flex items-center gap-3 p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 text-left active:scale-[.99] transition">
         <span class="w-9 h-9 shrink-0 rounded-xl bg-emerald-700 text-white flex items-center justify-center"><i data-lucide="users" class="w-4 h-4"></i></span>
         <span class="flex-1 min-w-0"><b class="block text-sm text-slate-900">Quản lý tài khoản</b></span>
@@ -662,6 +675,16 @@
   </div>
 
   <!-- ==================== MODAL QUẢN LÝ MÃ SKU ==================== -->
+ <div id="repsModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-3 max-h-[85dvh] flex flex-col">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h3 class="font-bold text-slate-800 text-base">Hồ sơ Sale</h3>
+        <button onclick="closeModal('repsModal')" class="text-slate-400 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="repsList" class="overflow-y-auto flex-1 space-y-3"></div>
+    </div>
+  </div>
+
   <div id="skuModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-3xl w-full p-5 shadow-xl space-y-3 max-h-[85dvh] flex flex-col">
       <div class="flex items-center justify-between border-b pb-3">
