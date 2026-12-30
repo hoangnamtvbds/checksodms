@@ -89,7 +89,7 @@
   <div id="appShell" class="hidden">
     <!-- TOP APP BAR -->
     <header class="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-md sticky top-0 z-30">
-      <div class="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <div class="max-w-7xl mx-auto px-3.5 sm:px-6 min-h-14 py-1.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="bg-emerald-700/80 border border-emerald-500/30 p-1.5 rounded-xl shrink-0">
             <i data-lucide="scale" class="w-5 h-5 text-emerald-200"></i>
@@ -100,14 +100,14 @@
               <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span><button id="btnStorageRing" onclick="openStorageModal()" class="hidden shrink-0 leading-none"></button>
               <span id="currentUserBadge" class="truncate">Đang tải...</span>
             </div>
-            <div id="lastUpdateRow" class="flex items-center gap-1.5 text-[11px] text-emerald-200 mt-0.5">
+            <div id="lastUpdateRow" onclick="document.getElementById('lastUpdateSub').classList.toggle('hidden')" class="flex items-center gap-1.5 text-[11px] leading-tight text-emerald-100 mt-0.5 cursor-pointer select-none">
               <span class="relative flex w-2 h-2 shrink-0">
-                <span class="lu-dot animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
-                <span class="lu-dot relative inline-flex w-2 h-2 rounded-full bg-emerald-300"></span>
+                <span class="lu-dot animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75"></span>
+                <span class="lu-dot relative inline-flex w-2 h-2 rounded-full bg-amber-300"></span>
               </span>
               <span id="lastUpdateText" class="truncate font-semibold">Đang tải mốc cập nhật...</span>
             </div>
-            <div id="lastUpdateSub" class="hidden text-[10px] text-emerald-300/80 pl-3.5 truncate"></div>
+            <div id="lastUpdateSub" class="hidden text-[10px] leading-tight text-amber-200/90 pl-3.5"></div>
           </div>
         </div>
 
